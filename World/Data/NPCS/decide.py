@@ -130,8 +130,11 @@ def pick(scored):
     return random.choices(names, weights=[math.exp((scored[n] - top) / PICKINESS) for n in names])[0]
 
 
+TRIFLING = 0.01          # a pull smaller than this is no reason worth telling
+
+
 def top_reasons(contributions, n=REASONS):
-    return sorted(((r, v) for r, v in contributions if r), key=lambda rv: -abs(rv[1]))[:n]
+    return sorted(((r, v) for r, v in contributions if r and abs(v) >= TRIFLING), key=lambda rv: -abs(rv[1]))[:n]
 
 
 def decide(conn, npc, kind, options, about=None, log=None, words=None):

@@ -754,6 +754,12 @@ FEATURES = [
         "tables": ["decisions"],
     },
     {
+        "name": "Decision Engine, piece 2d: the why tool -- a person's character, abilities, needs, goal, grudges, trust, "
+                "how life shaped them, and their decisions with reasons",
+        "functions": {"why.py": ["when", "find", "show", "main"]},
+        "wired": {"Data/NPCS/decide.py": ["TRIFLING"]},
+    },
+    {
         "name": "Adventurers and quests: adventurers (and folk who sign on) take quests -- lairs, rescues, searches, dragons, herbs, "
                 "thefts, bounties, escorts, errands -- alone or in parties sized to the danger; the Age of Heroes",
         "functions": {"Data/Quests/adventure.py": ["take_up_adventuring", "settle_down", "roster", "pool", "win_rate", "gather",
@@ -5985,6 +5991,25 @@ def _smoke_body(r, holder):
         assert share(dict(base, gold=400, honour=70), 0.55, "blade") <= 0.05, "the honourable hire blades"
         assert share(dict(base, vengefulness=-70, mercy=60), 0.55, "forgive") >= 0.02, "the forgiving never let a grudge go"
         assert share(base, 0.55, "forgive") <= 0.02, "the even-tempered forgive too readily"
+
+    def why_tool():
+        import io
+        import contextlib
+        import why
+        from Data.NPCS.notables import notable_ids
+        npc = conn.execute("SELECT * FROM npcs WHERE id = ?", (notable_ids(conn, world_id)[0],)).fetchone()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            why.show(conn, npc)
+        text = out.getvalue()
+        for part in ("Character", "Abilities", "Needs", "Goal", "Grievances", "Trust", "Recent decisions", npc["name"]):
+            assert part in text, f"the why tool left out '{part}'"
+        assert why.find(conn, str(npc["id"]), False)[0]["id"] == npc["id"], "the why tool could not find someone by id"
+        assert any(r["id"] == npc["id"] for r in why.find(conn, npc["name"], False)), "the why tool could not find someone by name"
+        assert why.when(0) == "Year 1, Spring" and why.when(360 + 95) == "Year 2, Summer", "the why tool misdates the log"
+
+    run_step(r, "why tool: shows a notable's character, abilities, needs, goal, grievances, trust and decisions; "
+                "finds people by name or id", why_tool)
 
     run_step(r, "deciding: needs in range; traits pull choices in character; a notable's decision is logged with reasons and "
                 "pruned after ten years; grudges answered as before by the even-tempered, bent by honour and mercy", deciding)
