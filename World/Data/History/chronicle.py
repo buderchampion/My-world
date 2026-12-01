@@ -27,6 +27,7 @@ REQUIRED_TEMPLATE_KEYS = (
     "Period Began (wars)", "Period Ended",
     "Quest Done (lair)", "Quest Failed (lair)", "Quest Done (rescue)", "Quest Failed (rescue)", "Quest Done (bounty)",
     "Quest Failed (bounty)", "Quest Done (dragon)", "Quest Failed (dragon)", "Quest Done (herbs)",
+    "Guild Rank (gold)", "Guild Rank (mithril)",
     "Vengeance (battle)",
     "Edict (public works)",
     "Realm Founded (settlers)",

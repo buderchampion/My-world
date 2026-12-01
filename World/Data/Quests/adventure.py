@@ -738,8 +738,10 @@ def undertake(conn, world_id, quest, day, taken, adventurers=None):
         done, survived = do_errand(conn, world_id, quest, one, day)
         living = [one[0]["id"]] if survived else []
         if done:
-            gold = pay(conn, quest, quest["reward_gold"])
+            from Data.Quests.guild import guild_cut, credit, ERRAND_GRADE
+            gold = guild_cut(conn, quest["city_id"], pay(conn, quest, quest["reward_gold"]))
             reward(conn, living, gold, QUEST_RENOWN.get(kind, 1))
+            credit(conn, world_id, living, ERRAND_GRADE)
             close(conn, quest, "Done", day, f"done by {party_names(conn, living)}")
         else:
             conn.execute("UPDATE quests SET status = 'Available', taken_day = NULL WHERE id = ?", (quest["id"],))   # someone else may try
@@ -757,6 +759,12 @@ def undertake(conn, world_id, quest, day, taken, adventurers=None):
                    city_id=home["id"])
         return report
     accept = DRAGON_ACCEPT if kind == "Dragon" else ACCEPT
+    from Data.Quests.guild import grade_of, leader_first, guild_cut, credit
+    grade = grade_of(kind, foes)                                 # the board's danger grade; a leader of rank enough
+    conn.execute("UPDATE quests SET grade = ? WHERE id = ?", (grade, quest["id"]))
+    candidates = leader_first(candidates, grade, taken)
+    if candidates is None:
+        return None                                             # no one of rank enough to lead it: it waits
     party = gather(candidates, foes, accept, taken)
     if not party:
         return None
@@ -770,8 +778,10 @@ def undertake(conn, world_id, quest, day, taken, adventurers=None):
         won, living, dead, slain = do_monsters(conn, world_id, quest, party, foes, day)
     who = party_names(conn, [p[0]["id"] for p in party])
     if won:
-        gold = pay(conn, quest, quest["reward_gold"], from_crown=(kind == "Dragon")) + quest.get("hoard", 0)
+        gold = guild_cut(conn, quest["city_id"], pay(conn, quest, quest["reward_gold"], from_crown=(kind == "Dragon"))) \
+            + quest.get("hoard", 0)                             # the Guild takes its cut of the reward, not of the hoard
         reward(conn, living, gold, QUEST_RENOWN.get(kind, 1), QUEST_XP)
+        credit(conn, world_id, living, grade)
         close(conn, quest, "Done", day, f"done by {who}; {dead} fell")
     else:
         reward(conn, living, 0, 0, QUEST_XP // 2)
@@ -859,6 +869,8 @@ def quests_month(conn, world_id):
     day = _today(conn, world_id)
     joined = take_up_adventuring(conn, world_id)
     left = settle_down(conn, world_id)
+    from Data.Quests.guild import open_books                   # the Guild registers newcomers (Data.Quests.guild)
+    open_books(conn, world_id)
     lapsed = lapse(conn, world_id, day)
     posted = post_quests(conn, world_id, day)
     fates = captives_month(conn, world_id, day)
@@ -939,7 +951,9 @@ def escort_done(conn, world_id, caravan, delivered):
         treasury = conn.execute("SELECT treasury FROM kingdoms WHERE id = ?", (seller,)).fetchone()[0] or 0
         paid = min(quest["reward_gold"], max(0.0, treasury))
         conn.execute("UPDATE kingdoms SET treasury = treasury - ? WHERE id = ?", (paid, seller))
-        reward(conn, living, paid, QUEST_RENOWN["Escort"], QUEST_XP // 4)
+        from Data.Quests.guild import guild_cut, credit, ESCORT_GRADE
+        reward(conn, living, guild_cut(conn, quest["city_id"], paid), QUEST_RENOWN["Escort"], QUEST_XP // 4)
+        credit(conn, world_id, living, ESCORT_GRADE)
         close(conn, dict(quest), "Done", day, f"the caravan came in, guarded by {party_names(conn, living)}")
     else:
         close(conn, dict(quest), "Failed", day, "the caravan was lost")

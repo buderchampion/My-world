@@ -538,5 +538,13 @@
     "Quest Done (herbs)": [
         "{When}, while sickness lay on {city}, {champion} went into the wilds for healing herbs, and {dead} of the sick were cured.",
         "{When}, {champion} brought healing herbs out of the wild places to {city}, and {dead} who lay sick rose again."
+    ],
+    "Guild Rank (gold)": [
+        "{When}, the Adventurers' Guild at {city} hung a plate of gold about the neck of {champion}, and the tavern drank to it.",
+        "{When}, {champion} of {city} was given the gold plate of the Guild, which few in {kingdom} have ever worn."
+    ],
+    "Guild Rank (mithril)": [
+        "{When}, {champion} was given the mithril plate of the Adventurers' Guild at {city}: a legend of {kingdom} while yet living.",
+        "{When}, the Guild at {city} named {champion} of mithril rank, and bards came from far off to hear the tale of it."
     ]
 }

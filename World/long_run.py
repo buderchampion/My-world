@@ -182,7 +182,30 @@ def year_events(conn, world_id, first_day, last_day, before_max_id):
     e["grudges"] = grudge_summary(conn, world_id)
     e["goals"] = goal_summary(conn, world_id)
     e["decisions"] = decision_summary(conn, world_id, first_day, last_day)
+    e["guild"] = guild_summary(conn, world_id, first_day, last_day)
     return e
+
+
+def guild_summary(conn, world_id, first_day, last_day):
+    """The Adventurers' Guild (Data.Quests.guild): adventurers by rank now, promotions to Silver and above this year,
+    and the graded fights left waiting on the board for a leader of rank enough."""
+    from Data.Quests.guild import rank_name
+    try:
+        ranks = conn.execute("""SELECT n.guild_rank, COUNT(*) FROM npcs n JOIN cities c ON c.id = n.city_id
+                                JOIN kingdoms k ON k.id = c.kingdom_id WHERE k.world_id = ? AND n.alive = 1
+                                AND n.profession = 'Adventurer' GROUP BY 1 ORDER BY 1""", (world_id,)).fetchall()
+        plates = conn.execute("""SELECT COUNT(*) FROM events WHERE type = 'Renown' AND description LIKE '%gave % a plate of %'
+                                 AND day BETWEEN ? AND ?""", (first_day, last_day)).fetchone()[0]
+        waiting = conn.execute("""SELECT q.grade, COUNT(*) FROM quests q JOIN cities c ON c.id = q.city_id JOIN kingdoms k ON k.id = c.kingdom_id
+                                  WHERE k.world_id = ? AND q.status = 'Available' AND q.grade IS NOT NULL GROUP BY 1 ORDER BY 1""",
+                               (world_id,)).fetchall()
+    except Exception:
+        return None
+    text = ", ".join(f"{rank_name(rank) if rank else 'unregistered'} {n}" for rank, n in ranks)
+    text += f"; {plates} plates of silver or better"
+    if waiting:
+        text += "; waiting by grade " + ", ".join(f"{g}:{n}" for g, n in waiting)
+    return text
 
 
 def decision_summary(conn, world_id, first_day, last_day):
@@ -321,6 +344,8 @@ def report_year(year, s, prev, e, chronicle_before, seconds, fh):
         lines.append(f"Goals    {e['goals']}")
     if e.get("decisions"):
         lines.append(f"Decided  {e['decisions']}")
+    if e.get("guild"):
+        lines.append(f"Guild    {e['guild']}")
     lines.append("Kingdoms")
     for k in s["kingdoms"]:
         if k["status"] == "Fallen":

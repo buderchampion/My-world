@@ -760,6 +760,17 @@ FEATURES = [
         "wired": {"Data/NPCS/decide.py": ["TRIFLING"]},
     },
     {
+        "name": "Adventurers' Guild, piece 3a: registration at the tavern, seven metal ranks earned by merit, a board graded by "
+                "danger, a leader's rank limits the quest, the Guild's cut",
+        "functions": {"Data/Quests/guild.py": ["rank_name", "grade_of", "may_lead", "level_of", "placed", "open_books", "credit",
+                                              "announce", "leader_first", "guild_cut", "describe"]},
+        "wired": {"Data/Quests/adventure.py": ["open_books(conn, world_id)", "leader_first(candidates, grade, taken)",
+                                               "credit(conn, world_id, living, grade)", "credit(conn, world_id, living, ESCORT_GRADE)"],
+                  "Data/History/chronicle.py": ['"Guild Rank (gold)"', '"Guild Rank (mithril)"'],
+                  "Data/Database/database.py": ['"guild_rank"', '"guild_merit"', '"guild_deed"', '"guild_founded"', '"grade"'],
+                  "why.py": ["plate(npc)"]},
+    },
+    {
         "name": "Adventurers and quests: adventurers (and folk who sign on) take quests -- lairs, rescues, searches, dragons, herbs, "
                 "thefts, bounties, escorts, errands -- alone or in parties sized to the danger; the Age of Heroes",
         "functions": {"Data/Quests/adventure.py": ["take_up_adventuring", "settle_down", "roster", "pool", "win_rate", "gather",
@@ -6007,6 +6018,56 @@ def _smoke_body(r, holder):
         assert why.find(conn, str(npc["id"]), False)[0]["id"] == npc["id"], "the why tool could not find someone by id"
         assert any(r["id"] == npc["id"] for r in why.find(conn, npc["name"], False)), "the why tool could not find someone by name"
         assert why.when(0) == "Year 1, Spring" and why.when(360 + 95) == "Year 2, Summer", "the why tool misdates the log"
+
+    def the_guild():
+        import Data.Quests.guild as G
+        from Data.Combat.melee import Fighter
+
+        def foes(hd, n):
+            return lambda: [Fighter("goblin", "a", 5, 6, 20, [(1, 6)], hit_dice=hd) for _ in range(n)]
+        assert G.grade_of("Lair", foes(1, 4)) == 1 and G.grade_of("Lair", foes(1, 5)) == 2, "a handful of goblins is not grade 1"
+        assert G.grade_of("Lair", foes(4, 30)) == 6 and G.grade_of("Dragon") == 7 and G.grade_of("Herbs", False) == 1
+        assert G.may_lead(1, 2) and not G.may_lead(1, 3) and G.may_lead(6, 7) and not G.may_lead(5, 7), "the leader's rule is wrong"
+        G.open_books(conn, world_id)
+        assert conn.execute("SELECT guild_founded FROM worlds WHERE id = ?", (world_id,)).fetchone()[0] is not None
+        unranked = conn.execute("""SELECT COUNT(*) FROM npcs n JOIN cities c ON c.id = n.city_id JOIN kingdoms k ON k.id = c.kingdom_id
+                                   WHERE k.world_id = ? AND n.alive = 1 AND n.profession = 'Adventurer' AND n.guild_rank IS NULL""",
+                                (world_id,)).fetchone()[0]
+        assert unranked == 0, f"{unranked} adventurers are not registered with the Guild"
+        row = conn.execute("""SELECT n.* FROM npcs n JOIN cities c ON c.id = n.city_id JOIN kingdoms k ON k.id = c.kingdom_id
+                              WHERE k.world_id = ? AND n.alive = 1 AND n.profession = 'Adventurer' LIMIT 1""", (world_id,)).fetchone()
+        if row is None:
+            return
+        held = (row["guild_rank"], row["guild_merit"], row["guild_deed"], row["renown"], row["gold"])
+        try:
+            conn.execute("UPDATE npcs SET guild_rank = 1, guild_merit = 0, guild_deed = 0, renown = 0 WHERE id = ?", (row["id"],))
+            assert G.credit(conn, world_id, [row["id"]], 3) == [(row["id"], 2)], "a grade-3 deed did not make a Copper Iron"
+            for _ in range(40):
+                G.credit(conn, world_id, [row["id"]], 3)
+            now = conn.execute("SELECT guild_rank, guild_merit FROM npcs WHERE id = ?", (row["id"],)).fetchone()
+            assert now["guild_merit"] >= 100 and now["guild_rank"] == 5, "without renown, merit alone went past Silver"
+            conn.execute("UPDATE npcs SET renown = 12 WHERE id = ?", (row["id"],))
+            G.credit(conn, world_id, [row["id"]], 1)
+            assert conn.execute("SELECT guild_rank FROM npcs WHERE id = ?", (row["id"],)).fetchone()[0] == 6, "a champion with merit is not Gold"
+            conn.execute("UPDATE npcs SET renown = 40, guild_merit = 300 WHERE id = ?", (row["id"],))
+            G.credit(conn, world_id, [row["id"]], 4)
+            assert conn.execute("SELECT guild_rank FROM npcs WHERE id = ?", (row["id"],)).fetchone()[0] == 6, "Mithril without a great deed"
+            G.credit(conn, world_id, [row["id"]], 6)
+            assert conn.execute("SELECT guild_rank FROM npcs WHERE id = ?", (row["id"],)).fetchone()[0] == 7, "a great deed did not make Mithril"
+            # the leader's rule: a party of Coppers cannot take a grade-4 lair; a Steel may lead them
+            fake = [({"id": -1, "guild_rank": 1}, None, False), ({"id": -2, "guild_rank": 1}, None, False)]
+            assert G.leader_first(fake, 4, set()) is None, "Coppers took a grade-4 quest"
+            fake.append(({"id": -3, "guild_rank": 3}, None, False))
+            assert G.leader_first(fake, 4, set())[0][0]["id"] == -3, "a Steel was not put at the head of the party"
+            # the Guild's cut goes to the tavern-keeper
+            assert abs(G.guild_cut(conn, row["city_id"], 100.0) - 90.0) < 0.01, "the Guild did not keep a tenth"
+        finally:
+            conn.execute("UPDATE npcs SET guild_rank = ?, guild_merit = ?, guild_deed = ?, renown = ?, gold = ? WHERE id = ?",
+                         (*held, row["id"]))
+            conn.commit()
+
+    run_step(r, "the Guild: quests graded by danger; ranks earned by merit, renown and great deeds; Coppers cannot lead "
+                "a grade-4 lair; every adventurer registered; the tavern keeps a tenth", the_guild)
 
     run_step(r, "why tool: shows a notable's character, abilities, needs, goal, grievances, trust and decisions; "
                 "finds people by name or id", why_tool)

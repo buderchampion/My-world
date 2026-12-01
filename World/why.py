@@ -88,6 +88,9 @@ def show(conn, npc):
         extra.append("a notable")
     if npc["renown"]:
         extra.append(f"renown {npc['renown']}")
+    from Data.Quests.guild import describe as plate
+    if plate(npc):
+        extra.append(plate(npc))
     extra.append(f"{int(npc['gold'] or 0):,} gold")
     print("  " + ", ".join(extra))
 

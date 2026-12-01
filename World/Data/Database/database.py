@@ -76,7 +76,9 @@ def init_database():
     # the seed a world was generated from (Data.Infrastructure.seeds)
     _add_missing_columns(connection, "worlds", {"seed": "INTEGER", "map_width": "INTEGER", "map_height": "INTEGER"})
     # which generation of people a world has (Data.NPCS.personality.PEOPLE_VERSION): an older world stays 0
-    _add_missing_columns(connection, "worlds", {"people_version": "INTEGER NOT NULL DEFAULT 0"})
+    _add_missing_columns(connection, "worlds", {"people_version": "INTEGER NOT NULL DEFAULT 0",
+                                                "guild_founded": "INTEGER"})        # the day the Guild opened its books
+    _add_missing_columns(connection, "quests", {"grade": "INTEGER"})                # danger grade on the Guild's board
 
     # kills, renown and epithets (Data.Combat.nemesis)
     _add_missing_columns(connection, "npcs", {
@@ -158,6 +160,9 @@ def init_database():
         "goal_kind": "TEXT",                                   # what the goal is aimed at: 'npc', 'house' or 'kingdom'
         "goal_target": "INTEGER",
         "goal_since": "INTEGER",                               # the day they took it up
+        "guild_rank": "INTEGER",                               # the Adventurers' Guild (Data.Quests.guild): 1 Copper .. 7 Mithril
+        "guild_merit": "INTEGER NOT NULL DEFAULT 0",
+        "guild_deed": "INTEGER NOT NULL DEFAULT 0",            # the highest grade of quest they have done
     })
 
     _add_missing_columns(connection, "kingdoms", {
